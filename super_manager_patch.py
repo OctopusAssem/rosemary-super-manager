@@ -113,7 +113,7 @@ patch_file(HOME, [(OLD_BANNER, REAL_NEW_BANNER)])
 # ---- 3) strings (EN default) ----
 patch_file(STRINGS, [(
     '<string name="unofficial_version_notice">',
-    "<string name=\"home_hide_unofficial_notice\">Don't show this again</string>\n"
+    "<string name=\"home_hide_unofficial_notice\">Don&apos;t show this again</string>\n"
     '    <string name="unofficial_version_notice">'
 )])
 
