@@ -14,8 +14,15 @@ jobs:
           ref: fa8311f632a215b5381ec644627c6198d1e8a13e
           fetch-depth: 0
 
+      - name: Checkout super-manager patch script
+        uses: actions/checkout@v7
+        with:
+          repository: OctopusAssem/rosemary-super-manager
+          ref: main
+          path: super-patch
+
       - name: Apply Super Manager patch (dismiss checkbox)
-        run: python3 super_manager_patch.py
+        run: python3 super-patch/super_manager_patch.py
 
       - name: Setup JDK 21
         uses: actions/setup-java@v6
