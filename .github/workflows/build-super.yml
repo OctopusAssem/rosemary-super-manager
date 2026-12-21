@@ -7,11 +7,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout BakaSU source (v4.2.0-rc3, fa8311f6)
+      - name: Checkout BakaSU source (kernel-matched driver 35262, 7b65bde0)
         uses: actions/checkout@v7
         with:
           repository: Baka-SU/BakaSU
-          ref: fa8311f632a215b5381ec644627c6198d1e8a13e
+          ref: 7b65bde0710b
           fetch-depth: 0
 
       - name: Checkout super-manager patch script
