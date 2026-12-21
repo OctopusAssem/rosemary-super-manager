@@ -63,3 +63,21 @@ Actions → **Rosemary Super Manager** → Run workflow (يعتمد checkout م�
 
 - `.github/workflows/build-super.yml` — البناء الكامل (ksud + المانجر + repack + توقيع).
 - `.github/workflows/release-apk.yml` — نشر الـ APK كـ release من الأرتيفاكت.
+
+## تحديث 2026-12-21 (الثاني)
+
+**إصدار المانجر الجديد بنسخة الكوميت:` super-35184` (نفس التوقيع `eac9123b`، حجم 7,990,818 بايت، sha256 `9515cc1b…`):**
+
+- **خانة إخفاء التنبيه**: أسفل بطاقة «النسخة غير الرسمية» في الرئيسية صار فيه صندوق اختيار «لا تُظهر هذه الرسالة مرة أخرى» (منطّق `hide_unofficial_notice` في DataStore عبر `AppSettingsRepository`).
+- **باتش سكربت تلقائي**: `super_manager_patch.py` في جذر الريبو — تُشغّله خطوة CI بعد checkout من BakaSU مباشرة (idempotent، يضيف الـ imports + الكود + النصوص EN/AR).
+
+## نواة v9d — SUSFS v2.3.0 ← v2.4.0
+
+في مستودع `NonGKI_Kernel_Build_2nd` فرع `v9d` (ريليز `v9d`):
+
+- **ترقية kernel-side كاملة**: `fs/susfs.c` (2181 سطر) + `susfs.h`/`susfs_def.h` مدموجة 3-way من upstream (`eba2a88a5ba3` ← `a82becbc2994`) مع الحفاظ على ستايل 4.14 (`i_state` بدل `i_mapping->flags`).
+- **ميزة جديدة**: فلتر أولوية UID (`CMD_SUSFS_SET_PRIORITY_UID_FILTER 0x60030`) مع hooks في `kernel/sys.c` و`block/ioprio.c` و`CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y`.
+- **إصلاح رفوض v9c**: hunks الـ`fs/proc/task_mmu.c` و`mm/memory.c` أُعيد توليدها على شجرة 4.14 الحقيقية = **صفر رفض** (كانت ميزات SUS_MAP/OPEN_REDIRECT في /proc مخفية عن v9c).
+- **التركيب**: نفس طريقة v9c (AnyKernel3 من الريكفري أو `fastboot flash boot`).
+
+المانجر يعرض الآن **SUSFS v2.4.0** من النواة مباشرة.

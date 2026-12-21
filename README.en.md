@@ -63,3 +63,21 @@ Actions → **Rosemary Super Manager** → Run workflow (checks out Baka-SU/Baka
 
 - `.github/workflows/build-super.yml` — full build (ksud + manager + repack + signing).
 - `.github/workflows/release-apk.yml` — publishes the APK artifact as a release.
+
+## Update 2026-12-21 (2nd)
+
+**New manager build on release `super-35184` (same cert `eac9123b`, 7,990,818 bytes, sha256 `9515cc1b…`):**
+
+- **Dismiss checkbox**: under the unofficial-version banner on Home there is now a "Do not show this again" checkbox (persisted as `hide_unofficial_notice` in DataStore via `AppSettingsRepository`).
+- **Auto patch script**: `super_manager_patch.py` at repo root — run by a CI step right after the BakaSU checkout (idempotent; adds imports + code + EN/AR strings).
+
+## Kernel v9d — SUSFS v2.3.0 -> v2.4.0
+
+In `NonGKI_Kernel_Build_2nd`, branch `v9d` (release `v9d`):
+
+- **Full kernel-side upgrade**: `fs/susfs.c` (2181 lines) + `susfs.h`/`susfs_def.h` 3-way merged from upstream (`eba2a88a5ba3` -> `a82becbc2994`) keeping the 4.14 style (`i_state` instead of `i_mapping->flags`).
+- **New feature**: priority UID filter (`CMD_SUSFS_SET_PRIORITY_UID_FILTER 0x60030`) with hooks in `kernel/sys.c` + `block/ioprio.c` and `CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y`.
+- **v9c reject fix**: `fs/proc/task_mmu.c` + `mm/memory.c` hunks regenerated against the real 4.14 tree = **zero rejects** (v9c silently missed the SUS_MAP/OPEN_REDIRECT /proc hooks).
+- **Install**: same as v9c (AnyKernel3 from recovery or `fastboot flash boot`).
+
+The manager now reports **SUSFS v2.4.0** straight from the kernel.
