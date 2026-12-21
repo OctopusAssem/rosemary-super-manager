@@ -81,3 +81,12 @@ Actions → **Rosemary Super Manager** → Run workflow (يعتمد checkout م�
 - **التركيب**: نفس طريقة v9c (AnyKernel3 من الريكفري أو `fastboot flash boot`).
 
 المانجر يعرض الآن **SUSFS v2.4.0** من النواة مباشرة.
+
+## تصحيح مهم: المانجر المطابق للدريفر (super-35262)
+
+اكتشاف من الجهاز: نواة v9c/v9d يوجد فيها دريفر **v4.1.0-7b65bde0-dirty (35262/UAPI 6)** — المانجر القديم (35184/UAPI 4) كان أقدم منه = «Manager update required» + «Failed to grant root».
+
+- المانجر الصحيح: **release `super-35262`** (بُني من Baka-SU/BakaSU @ `7b65bde0710b` — نفس مصدر دريفر النواة).
+- نفس الشهادة المسجّلة في النواة (eac9123b، 826B) — مؤكّدة بالبايت داخل توقيع الـAPK.
+- خانة «لا تُظهر هذه الرسالة مرة أخرى» موجودة أيضًا (الباتش v2 لمسارات org.bakasu.bakasu).
+- **مهم:** لا تضغط على «New beta version is available» داخل المانجر — ده ينزّل المانجر الرسمي ويفضح التمويه.

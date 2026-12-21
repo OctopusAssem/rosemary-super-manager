@@ -81,3 +81,12 @@ In `NonGKI_Kernel_Build_2nd`, branch `v9d` (release `v9d`):
 - **Install**: same as v9c (AnyKernel3 from recovery or `fastboot flash boot`).
 
 The manager now reports **SUSFS v2.4.0** straight from the kernel.
+
+## Important fix: driver-matched manager (super-35262)
+
+Discovered on-device: the v9c/v9d kernels ship driver **v4.1.0-7b65bde0-dirty (35262/UAPI 6)** — the older manager (35184/UAPI 4) was older than the driver = "Manager update required" + "Failed to grant root".
+
+- Correct manager: **release `super-35262`** (built from Baka-SU/BakaSU @ `7b65bde0710b` — the same source as the kernel driver).
+- Same certificate registered in the kernel (eac9123b, 826B) — byte-verified inside the APK signature.
+- The "Do not show this again" checkbox is included too (patch v2 for the org.bakasu.bakasu paths).
+- **Warning:** do NOT tap "New beta version is available" inside the manager — it installs the upstream manager and defeats the spoof.
