@@ -1,0 +1,90 @@
+name: Rosemary Super Manager
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout BakaSU source (v4.2.0-rc3, fa8311f6)
+        uses: actions/checkout@v7
+        with:
+          repository: Baka-SU/BakaSU
+          ref: fa8311f632a215b5381ec644627c6198d1e8a13e
+          fetch-depth: 0
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Setup Rust nightly + android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: nightly
+          targets: aarch64-linux-android
+          components: rust-src
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Write signing key
+        working-directory: manager
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE }}
+          KEYSTORE_PW: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS_V: ${{ secrets.KEY_ALIAS }}
+          KEY_PW: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > key.jks
+          {
+            echo KEYSTORE_PASSWORD="$KEYSTORE_PW"
+            echo KEY_ALIAS="$KEY_ALIAS_V"
+            echo KEY_PASSWORD="$KEY_PW"
+            echo KEYSTORE_FILE='key.jks'
+          } >> gradle.properties
+
+      - name: Build ksud (aarch64-linux-android)
+        run: |
+          clang --target=aarch64-linux-gnu -c -nostdlib \
+            -o userspace/ksud/.lkm_image_bootstrap.o \
+            userspace/ksud/src/lkm_image_bootstrap.S
+          cd userspace/ksud
+          cargo ndk -P 26 -t aarch64-linux-android build --release
+
+      - name: Stage ksud for repack
+        run: |
+          mkdir -p target/aarch64-linux-android/release
+          cp userspace/ksud/target/aarch64-linux-android/release/ksud \
+             target/aarch64-linux-android/release/ksud
+
+      - name: Build manager (spoofed)
+        working-directory: manager
+        run: |
+          ./gradlew assembleRelease \
+            -PKSU_PACKAGE_NAME=mvqxfh.lsihna.fvsdok \
+            -PKSU_NAME="System Update" \
+            -PIS_SPOOFED_BUILD=true
+
+      - name: Repack with bundled ksud + sign
+        env:
+          KS_PW: ${{ secrets.KEYSTORE_PASSWORD }}
+          K_PW: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          python3 repack_apk_multi.py repack \
+            -b release -t release \
+            -a arm64-v8a \
+            -K manager/key.jks -A ksu \
+            -P "$KS_PW" -S "$K_PW" \
+            --strip
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: rosemary-super-manager
+          path: dist/*.apk
