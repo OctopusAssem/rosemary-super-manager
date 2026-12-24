@@ -1,0 +1,158 @@
+name: SystemUI Manager for v9e
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout BakaSU source (driver 35262 / 7b65bde0 — matches kernel v9e)
+        uses: actions/checkout@v7
+        with:
+          repository: Baka-SU/BakaSU
+          ref: 7b65bde0710b5e7c6f755545cb15a4abd417f3a8
+          fetch-depth: 0
+
+      - name: Checkout super-manager patch + this workflow repo
+        uses: actions/checkout@v7
+        with:
+          repository: OctopusAssem/rosemary-super-manager
+          ref: main
+          path: super-patch
+
+      - name: Apply Super Manager patch (dismiss checkbox on unofficial notice)
+        run: python3 super-patch/super_manager_patch.py
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Setup Rust nightly + android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: nightly
+          targets: aarch64-linux-android
+          components: rust-src
+
+      - name: Install cargo-ndk + apktool
+        run: |
+          cargo install cargo-ndk --locked
+          curl -sL -o /tmp/apktool.jar \
+            https://github.com/iBotPeaches/Apktool/releases/download/v2.11.1/apktool_2.11.1.jar
+
+      - name: Restore icons from healthy SystemUI spoofed APK (same launcher icon)
+        run: |
+          curl -sL -o /tmp/healthy.apk \
+            "https://github.com/OctopusAssem/rosemary-susfs-kernel/releases/download/v5-verified-pair-2026-09-30/systemui-manager-v4.2.0-rc3-spoofed-v4-v2only.apk"
+          java -jar /tmp/apktool.jar d -f -o /tmp/healthy-dec /tmp/healthy.apk
+          # adaptive launcher icons + octopus foreground (exact same as healthy)
+          cp -f /tmp/healthy-dec/res/mipmap/ic_launcher.xml \
+                manager/app/src/main/res/mipmap/ic_launcher.xml
+          cp -f /tmp/healthy-dec/res/drawable/ic_launcher_foreground.xml \
+                manager/app/src/main/res/drawable/ic_launcher_foreground.xml
+          cp -f /tmp/healthy-dec/res/drawable/ic_launcher_monochrome.xml \
+                manager/app/src/main/res/drawable/ic_launcher_monochrome.xml 2>/dev/null || true
+          # background color if present
+          if grep -q ic_launcher_background /tmp/healthy-dec/res/values/colors.xml 2>/dev/null; then
+            # ensure color exists in target colors.xml
+            if ! grep -q ic_launcher_background manager/app/src/main/res/values/colors.xml 2>/dev/null; then
+              sed -i 's|</resources>|<color name="ic_launcher_background">#FF1A1A1A</color>\n</resources>|' \
+                manager/app/src/main/res/values/colors.xml
+            fi
+            # copy the exact color value
+            BG=$(grep 'name="ic_launcher_background"' /tmp/healthy-dec/res/values/colors.xml | head -1)
+            if [ -n "$BG" ]; then
+              sed -i '/name="ic_launcher_background"/d' manager/app/src/main/res/values/colors.xml
+              sed -i "s|</resources>|    ${BG}\n</resources>|" manager/app/src/main/res/values/colors.xml
+            fi
+          fi
+          echo "[ok] icons restored from healthy SystemUI APK"
+          ls -la manager/app/src/main/res/mipmap/ic_launcher.xml \
+                 manager/app/src/main/res/drawable/ic_launcher_foreground.xml
+
+      - name: Write signing key (cert eac9123b — kernel-registered)
+        working-directory: manager
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE }}
+          KEYSTORE_PW: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS_V: ${{ secrets.KEY_ALIAS }}
+          KEY_PW: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > key.jks
+          {
+            echo KEYSTORE_PASSWORD="$KEYSTORE_PW"
+            echo KEY_ALIAS="$KEY_ALIAS_V"
+            echo KEY_PASSWORD="$KEY_PW"
+            echo KEYSTORE_FILE='key.jks'
+          } >> gradle.properties
+
+      - name: Build ksud (aarch64-linux-android)
+        run: |
+          clang --target=aarch64-linux-gnu -c -nostdlib \
+            -o userspace/ksud/.lkm_image_bootstrap.o \
+            userspace/ksud/src/lkm_image_bootstrap.S
+          cd userspace/ksud
+          cargo ndk -P 26 -t aarch64-linux-android build --release
+
+      - name: Stage ksud for repack
+        run: |
+          mkdir -p target/aarch64-linux-android/release
+          cp userspace/ksud/target/aarch64-linux-android/release/ksud \
+             target/aarch64-linux-android/release/ksud
+
+      - name: Build manager (SystemUI spoof — same package as healthy)
+        working-directory: manager
+        run: |
+          ./gradlew assembleRelease \
+            -PKSU_PACKAGE_NAME=com.miui.system.components \
+            -PKSU_NAME=SystemUI \
+            -PIS_SPOOFED_BUILD=true
+
+      - name: Repack with bundled ksud + sign v2-aware
+        env:
+          KS_PW: ${{ secrets.KEYSTORE_PASSWORD }}
+          K_PW: ${{ secrets.KEY_PASSWORD }}
+          K_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          python3 repack_apk_multi.py repack \
+            -b release -t release \
+            -a arm64-v8a \
+            -K manager/key.jks -A "${K_ALIAS:-ksu}" \
+            -P "$KS_PW" -S "$K_PW" \
+            --strip
+          # force v2-only resign (kernel table requires v2-only)
+          APK=$(ls dist/*arm64-v8a*.apk | head -1)
+          echo "repacked: $APK"
+          # locate apksigner from Android SDK / cmdline tools if present
+          AS=$(find /usr/lib /opt "$ANDROID_HOME" "$HOME" -name apksigner -type f 2>/dev/null | head -1 || true)
+          if [ -z "$AS" ]; then
+            # download build-tools
+            curl -sL -o /tmp/bt.zip https://dl.google.com/android/repository/build-tools_r34-linux.zip
+            unzip -q /tmp/bt.zip -d /tmp/bt
+            AS=$(find /tmp/bt -name apksigner -type f | head -1)
+          fi
+          "$AS" sign \
+            --v1-signing-enabled false \
+            --v2-signing-enabled true \
+            --v3-signing-enabled false \
+            --v4-signing-enabled false \
+            --ks manager/key.jks \
+            --ks-key-alias "${K_ALIAS:-ksu}" \
+            --ks-pass "pass:$KS_PW" \
+            --key-pass "pass:$K_PW" \
+            --out dist/systemui-manager-v9e-35262-spoofed-v2only.apk \
+            "$APK"
+          "$AS" verify --print-certs dist/systemui-manager-v9e-35262-spoofed-v2only.apk
+          ls -la dist/
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: systemui-manager-v9e
+          path: dist/systemui-manager-v9e-35262-spoofed-v2only.apk
